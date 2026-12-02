@@ -519,10 +519,13 @@
     function formatCard(paymentInfo) {
       if (!paymentInfo) return null;
       const brand = paymentInfo.cardBrand ? String(paymentInfo.cardBrand).toUpperCase() : "";
-      let pan = paymentInfo.cardLastFour ? String(paymentInfo.cardLastFour) : "";
+      // Alfalah sends last4 / cardholderName; other card rails send cardLastFour.
+      const lastFour = paymentInfo.cardLastFour || paymentInfo.last4;
+      let pan = lastFour ? String(lastFour) : "";
       if (pan.length > 4) pan = pan.slice(-4);
+      const holder = paymentInfo.cardholderName ? String(paymentInfo.cardholderName) : "";
       if (!brand && !pan) return null;
-      return `${brand}${brand && pan ? " " : ""}${pan ? "•••• " + pan : ""}`.trim();
+      return `${brand}${brand && pan ? " " : ""}${pan ? "•••• " + pan : ""}${holder ? " · " + holder : ""}`.trim();
     }
 
     function setStamp(kind) {

@@ -34,6 +34,7 @@
       --rail-paymob: #1d8a8a;
       --rail-bongo: #c2185b;
       --rail-payfast: #2e6bd6;
+      --rail-alfalah: #a6192e;
       --shadow-card: 0 1px 2px rgba(28, 35, 31, 0.04), 0 8px 24px rgba(28, 35, 31, 0.06);
       --shadow-modal: 0 24px 70px rgba(15, 20, 17, 0.28);
       --radius: 16px;
@@ -132,6 +133,7 @@
     .rails .rail-chip.paymob::before { background: var(--rail-paymob); }
     .rails .rail-chip.bongo::before { background: var(--rail-bongo); }
     .rails .rail-chip.payfast::before { background: var(--rail-payfast); }
+    .rails .rail-chip.alfalah::before { background: var(--rail-alfalah); }
 
     .modeToggle {
       display: inline-flex;
@@ -304,6 +306,7 @@
     .package[data-provider="paymob"] { border-left-color: var(--rail-paymob); }
     .package[data-provider="bongo"] { border-left-color: var(--rail-bongo); }
     .package[data-provider^="payfast_"] { border-left-color: var(--rail-payfast); }
+    .package[data-provider="alfalah"] { border-left-color: var(--rail-alfalah); }
 
     .package:hover {
       transform: translateY(-1px);
@@ -607,6 +610,7 @@
       <span class="rail-chip paymob">Paymob</span>
       <span class="rail-chip bongo">Bongo</span>
       <span class="rail-chip payfast">PayFast</span>
+      <span class="rail-chip alfalah">Alfalah</span>
     </div>
   </div>
 
@@ -763,6 +767,44 @@
             </div>
           </div>
           <div class="pkgMeta">First-time number redirects to JazzCash's own linking page (OTP there); known number charges instantly via the saved wallet. First charge returns "pending" immediately (resolves via payment-cron + payment-consumer); renewals auto-debit the linked wallet.</div>
+        </div>
+
+        <!-- Bank Alfalah card (Mastercard Gateway). Direct API mode only: /checkouts
+             rejects alfalah, so there is no data-hosted-* flag. The customer is
+             matched by user.id (Customer ID in step 02), not by a phone number. -->
+        <div class="package"
+          data-provider="alfalah"
+          data-currency="PKR"
+          data-payment-type="irregular-recurring"
+          data-stunt-price="10"
+          data-stunt-freq="1"
+          data-terminal-price="20"
+          data-terminal-freq="30"
+          tabindex="0" role="button">
+          <div class="pkgTop">
+            <div class="pkgName">Alfalah Card (recurring)</div>
+            <div class="pkgPrice">Rs 10</div>
+          </div>
+          <div style="margin: 6px 0 4px;">
+            <div class="cycleRow">
+              <span>Trial (stunt) <span class="badge badge-stunt">Stunt</span></span>
+              <span class="mono">Rs 10 · 1d</span>
+            </div>
+            <div class="cycleRow">
+              <span>Monthly <span class="badge badge-terminal">Recurring</span></span>
+              <span class="mono">Rs 20 · 30d</span>
+            </div>
+          </div>
+          <div class="pkgMeta">New card → Alfalah hosted page (3DS), card saved for renewals. Saved card for this customer → charged directly, no page.</div>
+        </div>
+
+        <div class="package" data-provider="alfalah" data-amount="10" data-currency="PKR"
+          data-payment-type="onetime" tabindex="0" role="button">
+          <div class="pkgTop">
+            <div class="pkgName">Alfalah Card one-time</div>
+            <div class="pkgPrice">Rs 10</div>
+          </div>
+          <div class="pkgMeta">Currency: PKR · one-time card payment<br />No agreement, card not saved. Uses this customer's saved card if one exists.</div>
         </div>
 
         <div class="package" data-provider="stripe" data-hosted-v2="true" data-amount="200" data-currency="PKR"
@@ -936,8 +978,10 @@
       <div class="sandboxInfo">
         <strong>Vendor-triggered charge</strong> against a subscription's currently-due renewal, using its stored
         token — either an early payment, or a discounted retry after one has already failed.<br />
-        EasyPaisa and JazzCash only &nbsp;·&nbsp; <strong>amount 0</strong> settles the cycle as a free one, with no
-        gateway call at all &nbsp;·&nbsp; any amount is allowed, above or below the renewal's own price.
+        EasyPaisa, JazzCash and Alfalah &nbsp;·&nbsp; <strong>amount 0</strong> settles the cycle as a free one, with no
+        gateway call at all &nbsp;·&nbsp; any amount is allowed, above or below the renewal's own price.<br />
+        <strong>Alfalah:</strong> the charge is merchant-initiated (MIT). Until Bank Alfalah enables MIT on the merchant,
+        it fails with MP0036; the gateway's actual reason is in the <span class="mono">alfalah_logs</span> table.
       </div>
 
       <div class="row">
@@ -1150,6 +1194,31 @@
 
         <div class="status" id="statusBongo"></div>
       </div>
+
+      <!-- Bank Alfalah card. No phone number: the saved card is matched by the
+           checkout's user.id, so the Customer ID decides new vs saved card. -->
+      <div class="card hide" id="alfalahCard" style="padding:0; border:none; box-shadow:none;">
+        <div class="section-label"><span class="num">02</span>Pay by card (Alfalah)</div>
+        <div class="row">
+          <div>
+            <label>Customer ID <span class="opt">(user.id; change it to act as a new / different customer)</span></label>
+            <input id="alfalahUserId" placeholder="vendor's user id" />
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <label style="display:flex; gap:8px; align-items:center; margin:0 0 10px;">
+              <input id="alfalahNewCard" type="checkbox" style="width:auto;" />
+              Pay with a new card (skip the saved card)
+            </label>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="btnAlfalahPay" class="primary">Pay</button>
+          <button id="btnBackToStartFromAlfalah" class="ghost">Back</button>
+        </div>
+
+        <div class="status" id="statusAlfalah"></div>
+      </div>
     </div>
   </div>
 
@@ -1229,6 +1298,8 @@
     // Same idea for Bongo - the DTO waits here until the customer fills in
     // email / full name / phone number.
     let pendingBongoDto = null;
+    // Alfalah: the checkout DTO waits here until step 02 supplies the Customer ID.
+    let pendingAlfalahDto = null;
 
     function openFlowModal() {
       $("flowOverlay").style.display = "grid";
@@ -1252,6 +1323,7 @@
       $("otpCard").classList.add("hide");
       $("paymobBillingCard").classList.add("hide");
       $("bongoBillingCard").classList.add("hide");
+      $("alfalahCard").classList.add("hide");
     }
 
     function showOtpStep() {
@@ -1259,6 +1331,7 @@
       $("step2Card").classList.add("hide");
       $("paymobBillingCard").classList.add("hide");
       $("bongoBillingCard").classList.add("hide");
+      $("alfalahCard").classList.add("hide");
     }
 
     function showPaymobBillingStep() {
@@ -1266,6 +1339,7 @@
       $("step2Card").classList.add("hide");
       $("otpCard").classList.add("hide");
       $("bongoBillingCard").classList.add("hide");
+      $("alfalahCard").classList.add("hide");
     }
 
     function showBongoBillingStep() {
@@ -1273,6 +1347,15 @@
       $("step2Card").classList.add("hide");
       $("otpCard").classList.add("hide");
       $("paymobBillingCard").classList.add("hide");
+      $("alfalahCard").classList.add("hide");
+    }
+
+    function showAlfalahStep() {
+      $("alfalahCard").classList.remove("hide");
+      $("step2Card").classList.add("hide");
+      $("otpCard").classList.add("hide");
+      $("paymobBillingCard").classList.add("hide");
+      $("bongoBillingCard").classList.add("hide");
     }
 
     function setStatus(el, text) {
@@ -1318,6 +1401,10 @@
             $("otp").value = "";
             showOtpStep();
             setStatus($("statusOtp"), "Please re-enter the OTP and try again.");
+          } else if (retryTarget === "alfalah") {
+            // A new checkout is created on the next Pay, so just reopen the step.
+            showAlfalahStep();
+            setStatus($("statusAlfalah"), "Try again, or tick 'new card' to pay with a different card.");
           } else {
             showStep2();
             setStatus($("status2"), "");
@@ -1587,7 +1674,7 @@
           paymentMethod: provider,
           reference,
           amount: finalAmount,
-          amount: provider === "stripe" ? stripeAmount : ((provider === "paymob" || provider === "nowpayments" || isPayfast) ? (onetimeAmount || stuntPrice) : stuntPrice),
+          amount: provider === "stripe" ? stripeAmount : ((provider === "paymob" || provider === "nowpayments" || isPayfast || (provider === "alfalah" && paymentType === "onetime")) ? (onetimeAmount || stuntPrice) : stuntPrice),
           currency,
           paymentType,
           successUrl,
@@ -1601,7 +1688,7 @@
         // provider="easypaisa"/"jazzcash" with the recurring subscription
         // cards above, but must NOT get a subscription object attached - skip
         // this whole block when paymentType is "onetime".
-        if ((provider === "easypaisa" || provider === "jazzcash") && paymentType !== "onetime") {
+        if ((provider === "easypaisa" || provider === "jazzcash" || provider === "alfalah") && paymentType !== "onetime") {
           if (paymentType === "recurring" && hasCycles) {
             createDto.subscription = {
               referenceId: generateObjectId(),
@@ -1735,6 +1822,22 @@
           pendingPaymobDto = createDto;
           setStatus($("status"), "");
           showPaymobBillingStep();
+          openFlowModal();
+          return;
+        }
+
+        // Bank Alfalah card: session deferred to btnAlfalahPay, because the
+        // Customer ID (user.id) entered in step 02 decides saved card vs new card.
+        // Alfalah's hosted page returns the browser to returnUrl?transactionId=
+        // <reference>, so point it at this demo's return.html (not google.com).
+        if (provider === "alfalah") {
+          pendingAlfalahDto = { ...createDto, returnUrl: `${uiBaseUrl}/return.html` };
+          lastReference = reference;
+          rememberCheckoutReference(reference, provider);
+          if (!$("alfalahUserId").value.trim()) $("alfalahUserId").value = CONFIG.demoUserId;
+          setStatus($("status"), "");
+          setStatus($("statusAlfalah"), "");
+          showAlfalahStep();
           openFlowModal();
           return;
         }
@@ -1921,6 +2024,88 @@
         window.location.href = bongoOut.checkoutUrl;
       } catch (e) {
         setStatus($("statusBongo"), `Error: ${String(e.message || e)}`);
+      }
+    });
+
+    $("btnBackToStartFromAlfalah").addEventListener("click", () => {
+      closeFlowModal();
+      pendingAlfalahDto = null;
+      setStatus($("statusAlfalah"), "");
+    });
+
+    // Bank Alfalah card. Mirrors the EasyPaisa/JazzCash direct flow, keyed on the
+    // Customer ID instead of a phone number:
+    //   validate-phone-number-status → payment-required (saved card) → deduct-amount
+    //                                → wallet-linking-required + redirectUrl → Alfalah page
+    // "Pay with a new card" calls initiate-wallet-linking directly instead, which
+    // always opens the Alfalah page (used to test adding / re-adding a card).
+    // deduct-amount is synchronous for Alfalah; it only returns "pending" when the
+    // gateway's answer was uncertain.
+    $("btnAlfalahPay").addEventListener("click", async () => {
+      try {
+        if (!pendingAlfalahDto) throw new Error("Pick an Alfalah package and press Continue first.");
+        const userId = $("alfalahUserId").value.trim() || CONFIG.demoUserId;
+        const newCard = $("alfalahNewCard").checked;
+
+        // Fresh reference per attempt, so a retry never reuses an old checkout's reference.
+        const reference = generateObjectId();
+        const dto = {
+          ...pendingAlfalahDto,
+          reference,
+          user: { id: userId },
+          ...(pendingAlfalahDto.subscription
+            ? { subscription: { ...pendingAlfalahDto.subscription, referenceId: generateObjectId() } }
+            : {}),
+        };
+        lastReference = reference;
+        rememberCheckoutReference(reference, provider);
+
+        setStatus($("statusAlfalah"), "Creating checkout...");
+        const s = await api("POST", "/direct-payment/session", dto);
+        if (!s?.success || !s?.checkoutId) throw new Error(s?.message || "Session creation failed");
+        sessionId = s.checkoutId;
+
+        setStatus($("statusAlfalah"), newCard
+          ? `Checkout ${sessionId} created. Opening the card page...`
+          : `Checkout ${sessionId} created. Checking for a saved card...`);
+        const out = newCard
+          ? await api("POST", "/direct-payment/initiate-wallet-linking", { paymentMethod: "alfalah", checkoutId: sessionId })
+          : await api("POST", "/direct-payment/validate-phone-number-status", { paymentMethod: "alfalah", checkoutSessionId: sessionId });
+        console.log("Alfalah response:", out);
+
+        // Saved card for this customer → charge it directly, no card page.
+        if (out?.success === true && out?.action === "payment-required" && out?.walletId) {
+          walletId = out.walletId;
+          setStatus($("statusAlfalah"), `Saved card ${walletId} found. Charging...`);
+          const payOut = await api("POST", "/direct-payment/deduct-amount", { paymentMethod: "alfalah", checkoutId: sessionId, walletId });
+          console.log("Alfalah deduct-amount:", payOut);
+          if (payOut?.status === "completed") {
+            showModal("ok", "Payment completed", `${payOut?.statusMessage || "Your card payment was completed."}\n\nCard: ${walletId}\nReference: ${reference}`);
+          } else if (payOut?.status === "pending" && payOut?.success) {
+            showModal("pending", "Processing your payment", payOut?.statusMessage || "Your transaction is being processed.");
+            pollOnetimeTransactionResult(reference, "Alfalah");
+          } else {
+            showModal("err", "Payment failed", payOut?.statusMessage || payOut?.message || "Payment failed.", null, true, "alfalah");
+          }
+          return;
+        }
+
+        // No saved card (or a new card was asked for) → Alfalah's hosted page.
+        // After paying, the browser comes back to return.html?transactionId=<reference>.
+        if (out?.success === true && out?.redirectUrl) {
+          setStatus($("statusAlfalah"), "Redirecting to Alfalah's card page...");
+          window.location.href = out.redirectUrl;
+          return;
+        }
+
+        if (out?.success === false) {
+          showModal("err", "Payment failed", out?.message || "Payment failed.", null, true, "alfalah");
+          return;
+        }
+
+        throw new Error(out?.message || `Unexpected response: ${JSON.stringify(out)}`);
+      } catch (e) {
+        setStatus($("statusAlfalah"), `Error: ${String(e.message || e)}`);
       }
     });
 
@@ -2280,7 +2465,7 @@
         } else if (r.status === 409) {
           verdict = "Conflict — the row is already locked ('pending'). Either another manual call is in flight, or the hourly cron took it first.";
         } else if (r.status === 400) {
-          verdict = "Usually means the renewal is not 'active', or its payment method is not EasyPaisa/JazzCash.";
+          verdict = "Usually means the renewal is not 'active', or its payment method is not EasyPaisa/JazzCash/Alfalah (for Alfalah it can also mean the saved card or its token was not found).";
         } else if (r.status === 401) {
           verdict = "Signature or API key rejected. Check that config.js holds this vendor's key, and that your clock is within 5 minutes of the server's.";
         } else if (r.status === 404) {
