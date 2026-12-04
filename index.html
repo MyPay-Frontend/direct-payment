@@ -980,8 +980,8 @@
         token — either an early payment, or a discounted retry after one has already failed.<br />
         EasyPaisa, JazzCash and Alfalah &nbsp;·&nbsp; <strong>amount 0</strong> settles the cycle as a free one, with no
         gateway call at all &nbsp;·&nbsp; any amount is allowed, above or below the renewal's own price.<br />
-        <strong>Alfalah:</strong> the charge is merchant-initiated (MIT). Until Bank Alfalah enables MIT on the merchant,
-        it fails with MP0036; the gateway's actual reason is in the <span class="mono">alfalah_logs</span> table.
+        <strong>Alfalah:</strong> charged merchant-initiated (MIT) on the saved card, no 3DS. A failure shows as MP0036;
+        the gateway's actual reason is in the <span class="mono">alfalah_logs</span> table.
       </div>
 
       <div class="row">
